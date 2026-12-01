@@ -1,44 +1,30 @@
 # DDNet Demo Analyzer
 
-Drop a DDNet `.demo` file and find out how a run went: who failed the most, where
-the team kept getting stuck, how long everyone survived - plus a few fun extras.
-Everything runs locally in your browser; the demo file is never uploaded.
+A small tool to analyze DDNet `.demo` files.
 
-## Quick start
+Drop a demo into the page and it shows some stats about the run, like player fails, freeze times, survival times and where people spent most of their time on the map.
 
-Browsers refuse to load demos straight from disk, so serve the folder over HTTP:
+Everything runs locally in the browser. The demo file isn't uploaded anywhere.
 
-    python serve.py 8000
+## Running
 
-Then open http://localhost:8000 and drop a `.demo` file onto the page. The
-statistics appear after a few seconds.
+You need to serve the folder over HTTP. Opening `index.html` directly won't work because of browser restrictions.
 
-## What you can do
+```bash
+python serve.py 8000
+```
 
-- **See the fails.** A "fail" is a freeze longer than the number you choose in
-  the box, so you can decide what counts. The table lists fails and freeze times
-  per player (split by team); click a player to see their individual fails.
-- **Find the chokepoints.** The heatmap shows where on the map players spent
-  their time and where the team struggled, with the worst chokepoints marked.
-- **Check survival and saves.** A "time alive" chart per player and a
-  "who saved whom" section.
-- **Watch the replay.** Plays the demo in the real DDNet client right on the
-  page. The client (~51 MB) is downloaded once and reused afterwards.
-- **Fun stats.** The link in the top corner opens a second page with double
-  jumps and emotes per player. It reuses the analysis you just ran, so no need
-  to drop the file twice.
+Then open [http://localhost:8000](http://localhost:8000) and drop a `.demo` file onto the page.
 
-Reloading the page - or visiting the fun page and coming back - restores your
-last analysis automatically.
+## Features
 
-## Notes
+- **Fails:** Counts freezes longer than the threshold you set. Shows fails and total freeze time per player, split by team. You can click a player to see their individual fails.
+- **Heatmap:** Shows where players spent their time on the map. Also marks areas where the team got stuck the most.
+- **Survival time:** Shows how long each player stayed alive.
+- **Saves:** Tracks who saved whom during the run.
+- **Replay:** You can play the demo directly on the page using the DDNet client. The client is around 51 MB and only needs to be downloaded once.
+- **Fun stats:** A separate page with double jumps and emotes per player
 
-- Plain static site: HTML, CSS and JavaScript, no build step, no dependencies.
-  Upload the folder to any static host (GitHub Pages, Netlify, Cloudflare Pages)
-  to publish it.
-- Internally the parsing runs in a web worker (`js/worker.js`), with one
-  collector per statistic (`js/*-analyzer.js`).
-- The replay player uses the DDNet client (zlib licence) with the game assets
-  (CC BY-SA 3.0); both are credited in the page footer.
-- Emote icons on the fun page can be customised in the clearly marked
-  `EMOTE ICONS - EDIT THIS BLOCK` at the top of `js/fun.js`.
+## Structure
+
+It's just a static HTML/CSS/JS project
