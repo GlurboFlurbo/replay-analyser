@@ -6,7 +6,7 @@ Drop a demo into the page and it shows some stats about the run, like player fai
 
 Everything runs locally in the browser. The demo file isn't uploaded anywhere.
 
-## Running
+## Run
 
 You need to serve the folder over HTTP. Opening `index.html` directly won't work because of browser restrictions.
 
@@ -24,7 +24,3 @@ Then open [http://localhost:8000](http://localhost:8000) and drop a `.demo` file
 - **Saves:** Tracks who saved whom during the run.
 - **Replay:** You can play the demo directly on the page using the DDNet client. The client is around 51 MB and only needs to be downloaded once.
 - **Fun stats:** A separate page with double jumps and emotes per player
-
-## Structure
-
-It's just a static HTML/CSS/JS project
