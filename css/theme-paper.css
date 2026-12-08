@@ -1,0 +1,79 @@
+/* ==========================================================================
+   Design "Paper": light and editorial. The rail becomes a masthead across the
+   top, results are separate sheets on a warm paper ground, headings are serif.
+   Only active on <html data-theme="paper"> (set by js/theme.js).
+   ========================================================================== */
+
+:root[data-theme="paper"] {
+  color-scheme: light;
+  --rail: #ece6d9;
+  --bg: #fbf8f1;
+  --raise: #efe9dc;
+  --line: #d6cdb9;
+  --text: #1f1c17;
+  --muted: #6c6455;
+  --accent: #b8430f;
+  --accent-soft: rgba(184, 67, 15, 0.11);
+  --on-accent: #fff;
+  --danger: #b42318;
+  --display: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --pad: clamp(1rem, 2.5vw, 2rem);
+
+  body { background: var(--rail); font-size: 15.5px; }
+
+  /* masthead instead of a side rail */
+  .app { grid-template-columns: 1fr; }
+  .rail {
+    position: static; height: auto; overflow: visible;
+    display: flex; flex-flow: row wrap; align-items: flex-start; gap: 1.5rem 3rem;
+    padding: 2.25rem var(--pad) 1.75rem;
+    background: var(--rail); border-right: 0; border-bottom: 3px double var(--text);
+  }
+  .brand { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; }
+  .brand h1 { font-size: clamp(2.2rem, 5vw, 3.6rem); font-weight: 700; font-style: italic; letter-spacing: -0.02em; margin: 0; }
+  .brand p { font-family: var(--display); font-size: 1.1rem; }
+  .rail-note { flex: 1 1 18rem; max-width: 30rem; border-left-color: var(--text); }
+  .controls { flex: 1 1 20rem; max-width: 30rem; }
+  .rail-nav { flex-direction: row; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: baseline; }
+  .rail-nav::before { margin: 0 0.5rem 0 0; }
+  .rail-nav a { margin: 0; padding: 0; border-radius: 0; text-decoration: underline; text-decoration-color: var(--line); }
+  .rail-nav a:hover { background: none; text-decoration-color: var(--accent); }
+  .rail-switch { border-radius: 999px; border-color: var(--text); }
+  .rail-switch:hover { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .rail footer { flex: 1 1 100%; margin-top: 0; }
+
+  .stage { width: 100%; max-width: 1500px; margin: 0 auto; }
+
+  /* separate sheets instead of seamed tiles */
+  .dash { gap: var(--pad); padding: var(--pad); background: none; border: 0; }
+  .pane { background: var(--bg); border: 1px solid var(--line); border-radius: 3px; box-shadow: 0 1px 0 var(--line), 0 10px 24px -18px rgba(60, 40, 10, 0.35); padding: 1.5rem 1.75rem 1.75rem; }
+  h2 { font-family: var(--display); font-size: 1.45rem; font-weight: 700; padding-bottom: 0.5rem; border-bottom: 1px solid var(--text); margin-bottom: 1rem; }
+  h3 { font-family: var(--display); font-style: italic; font-size: 1.05rem; color: var(--text); }
+  th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .card .value { font-weight: 700; font-size: 2rem; }
+  .card .label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.7rem; }
+
+  .drop-zone {
+    border: 2px dashed var(--muted); border-radius: 3px;
+    background-color: var(--bg);
+    background-image: radial-gradient(var(--line) 1px, transparent 1.5px);
+    background-size: 18px 18px;
+  }
+  .drop-zone:hover, .drop-zone:focus-visible { border-color: var(--accent); }
+  .drop-zone.dragging { background-color: #f6e7da; background-image: radial-gradient(var(--accent) 1px, transparent 1.5px); }
+  .drop-title { font-style: italic; }
+  .app:has(#results:not([hidden])) .drop-zone { margin: var(--pad) var(--pad) 0; border: 1px solid var(--line); border-radius: 3px; background-color: var(--bg); }
+  .app:has(#results:not([hidden])) .drop-zone:hover,
+  .app:has(#results:not([hidden])) .drop-zone.dragging { background-color: var(--raise); }
+
+  .watch-replay, .tabs .tab, .heat-reset { border-radius: 999px; }
+  .watch-replay:hover, .watch-replay:focus-visible { background: #8f330b; border-color: #8f330b; }
+  .tabs .tab[aria-selected="true"], .tabs .tab[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+  .controls input[type="number"], .theme-pick select { background: var(--bg); }
+  .heat-map-wrap { border-radius: 3px; }
+  .error, .replay-error { background: #fbe9e7; }
+
+  @media (max-width: 1000px) {
+    .rail { display: flex; }
+  }
+}

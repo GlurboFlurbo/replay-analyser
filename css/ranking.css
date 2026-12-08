@@ -1,0 +1,92 @@
+/* ==========================================================================
+   Ranking page (ranking.html): the marking map and the player cards.
+   Builds on css/style.css (rail, panes, tabs, tables) and its colour tokens.
+   ========================================================================== */
+
+.mark-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin: 0 0 0.75rem; }
+.mark-controls .tabs { margin: 0; }
+.mark-controls .heat-reset { margin-left: 0; }
+.mark-controls #marks-clear { margin-left: auto; }
+.mark-controls [data-brush="1"][aria-pressed="true"] { background: rgba(255, 170, 60, 0.18); border-color: #ffaa3c; }
+.mark-controls [data-brush="2"][aria-pressed="true"] { background: rgba(255, 70, 70, 0.18); border-color: #ff6e6e; }
+
+.mark-wrap { position: relative; }
+.mark-canvas { display: block; width: 100%; height: 420px; border: 1px solid var(--line); border-radius: 8px; background: #0f1318; cursor: crosshair; touch-action: none; }
+.mark-canvas.panning { cursor: grabbing; }
+.mark-tip { position: absolute; z-index: 2; pointer-events: none; max-width: 28rem; padding: 0.35rem 0.6rem; border-radius: 6px; background: rgba(10, 12, 16, 0.92); border: 1px solid var(--line); color: var(--text); font-size: 0.8rem; white-space: normal; }
+.pane.no-map .mark-controls, .pane.no-map .mark-wrap { display: none; }
+
+.mark-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin-top: 0.6rem; font-size: 0.82rem; color: var(--muted); }
+.legend-item { display: inline-flex; align-items: center; gap: 0.4rem; }
+.legend-item .dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.6); }
+.legend-item .swatch { width: 0.9rem; height: 0.9rem; border-radius: 2px; }
+.swatch.dangerous { background: rgba(255, 170, 60, 0.6); border: 1px solid #ffbe5a; }
+.swatch.doordie { background: rgba(255, 70, 70, 0.65); border: 1px solid #ff6e6e; }
+.swatch.suggested { border: 1.5px dashed rgba(255, 230, 120, 0.9); }
+
+/* ---------- player cards ---------- */
+
+.rank-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: 1rem; }
+.rank-card { border: 1px solid var(--line); border-left: 4px solid var(--player, var(--accent)); border-radius: 8px; padding: 0.9rem 1rem 1rem; background: var(--bg); min-width: 0; }
+.rank-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 0.75rem; }
+.rank-name { font-family: var(--display); font-size: 1.35rem; font-weight: 600; word-break: break-word; }
+.tier { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.15rem 0.55rem; border-radius: 999px; border: 1px solid currentColor; }
+.tier-carry { color: #ffd54f; }
+.tier-impact { color: #81c784; }
+.tier-solid { color: var(--accent); }
+.tier-underperforming { color: #ffb74d; }
+.tier-deadweight { color: var(--danger); }
+.rank-place { font-size: 0.82rem; color: var(--muted); }
+.rank-rating { margin-left: auto; display: inline-flex; align-items: baseline; gap: 0.35rem; }
+.rank-rating-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.rank-rating-value { font-family: var(--display); font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rank-hint { margin: 0.25rem 0 0.5rem; }
+.rank-progress { margin: 0 0 0.6rem; }
+.rank-scale { position: relative; display: grid; gap: 3px; height: 0.55rem; margin-top: 0.35rem; }
+.rank-seg { position: relative; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, currentColor 18%, transparent); }
+.rank-seg:first-child { border-radius: 999px 2px 2px 999px; }
+.rank-seg:last-child { border-radius: 2px 999px 999px 2px; }
+.rank-seg-fill { position: absolute; inset: 0 auto 0 0; background: currentColor; }
+.rank-sub-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--bg); opacity: 0.9; }
+.rank-sub-tick:nth-of-type(2) { left: 33.33%; }
+.rank-sub-tick:nth-of-type(3) { left: 66.67%; }
+.rank-knob { position: absolute; top: 50%; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: currentColor; border: 2px solid var(--bg); transform: translate(-50%, -50%); box-shadow: 0 0 0 1px currentColor; }
+.rank-scale-labels { display: grid; gap: 3px; margin-top: 0.3rem; font-size: 0.7rem; text-align: center; }
+.rank-scale-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rank-scale-label.is-current { font-weight: 700; }
+.rank-scale-label:first-child { overflow: visible; text-align: left; }
+.rank-scale-label:last-child { overflow: visible; text-align: right; }
+.rank-scale-label:not(.is-current) { color: var(--muted); }
+.rank-scale-label .label-short { display: none; }
+@media (max-width: 600px) {
+  .rank-scale-label .label-full { display: none; }
+  .rank-scale-label .label-short { display: inline; }
+}
+.rank-steps { display: flex; justify-content: space-between; gap: 0.75rem; margin-top: 0.3rem; font-size: 0.8rem; }
+.rank-step { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
+.rank-step-up { text-align: right; }
+.rank-step-main { font-weight: 600; }
+.rank-step-needs { color: var(--muted); font-size: 0.75rem; }
+.rank-stats { margin: 0 0 0.6rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.rank-sub { margin: 0.4rem 0 0.25rem; font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.rank-gate { margin: 0.4rem 0 0; font-style: italic; }
+
+.moments { list-style: none; margin: 0; padding: 0; }
+.moment { display: grid; grid-template-columns: 3.4rem 3rem minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding: 0.3rem 0; border-bottom: 1px solid var(--line); font-size: 0.85rem; }
+.moment:last-child { border-bottom: 0; }
+.moment-time, .moment-value { font-variant-numeric: tabular-nums; }
+.moment-time { color: var(--muted); }
+.moment.up .moment-value { color: #81c784; }
+.moment.down .moment-value { color: var(--danger); }
+.moment-text { min-width: 0; }
+
+.rank-all { margin-top: 0.6rem; font-size: 0.85rem; }
+.rank-all summary { cursor: pointer; color: var(--muted); }
+.rank-all summary:hover { color: var(--text); }
+.rank-all .moments { max-height: 22rem; overflow-y: auto; margin-top: 0.4rem; }
+
+@media (max-width: 720px) {
+  .rank-list { grid-template-columns: 1fr; }
+  .mark-controls #marks-clear { margin-left: 0; }
+}
+#summary { grid-column: span 12; }

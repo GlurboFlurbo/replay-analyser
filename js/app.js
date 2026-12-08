@@ -18,15 +18,11 @@
     team: null,         // active team tab; null = nothing listed yet (or no team players)
     team0: false,       // include players never in a team (team 0) as an extra list (always offered, next to the team tabs)
     savior: null,       // active "Who saved whom" tab
-    sortKey: 'fails',
+    sortKey: 'saves',   // saves lead: the bar on that column reads as a ranking
     sortDesc: true,
-    unfSortKey: 'total',
-    unfSortDesc: true,
     selected: null,     // player name (fails detail)
-    aliveSelected: null, // player name (time alive detail)
     detailed: false,    // detail chart at 1% sections instead of 3%
-    aliveDetailed: false, // time alive chart at 1% sections instead of 3%
-    heat: { mode: 'freeze', player: null, chunk: 6 }, // heatmap layer, isolated player, area size (tiles)
+    heat: { player: null, chunk: 6, show: false }, // isolated player, area size (tiles; fixed at 6x6), heat colours on/off
     file: null,         // the analysed File, kept so the replay player can read it again
   };
 
@@ -150,37 +146,6 @@
     const value = [...best.values()];
     savesCache = { key, value };
     return value;
-  }
-
-  /**
-   * Time alive: from the first to the last moment the player was seen, minus
-   * every freeze they went through - any length, deep or not, so the fail/save
-   * sliders do not apply. The stretches between freezes give the longest/median.
-   */
-  function unfrozenStats() {
-    const scope = new Set(activeGroup().players.map((p) => p.name));
-    const runsOf = new Map(state.result.players.map((p) => [p.name, p.runs]));
-    const rows = [];
-    for (const q of state.result.presence) {
-      if (!scope.has(q.name)) continue;
-      const runs = (runsOf.get(q.name) || []).slice().sort((a, b) => a[0] - b[0]);
-      // Bridged holes (r[3]) are not frozen time - only the observed freeze counts.
-      const frozen = runs.reduce((sum, r) => sum + (r[1] - r[3]), 0);
-      let longest = 0, prevEnd = q.first;
-      const gaps = []; // every stretch not in freeze, for the median
-      for (const r of runs) {
-        const gap = Math.max(0, r[0] - prevEnd);
-        gaps.push(gap);
-        if (gap > longest) longest = gap;
-        prevEnd = r[0] + r[1];
-      }
-      const tail = Math.max(0, q.last - prevEnd);
-      gaps.push(tail);
-      if (tail > longest) longest = tail;
-      const total = Math.max(0, q.last - q.first - frozen);
-      rows.push({ name: q.name, longest, total, median: median(gaps) });
-    }
-    return rows;
   }
 
   /**
@@ -394,7 +359,7 @@
       const btn = el('button', { class: 'tab', text: 'Team ' + g.team });
       btn.type = 'button';
       btn.setAttribute('aria-selected', String(g.team === state.team));
-      btn.addEventListener('click', () => { state.team = g.team; renderTabs(); renderTable(); renderUnfrozen(); renderHeat(); });
+      btn.addEventListener('click', () => { state.team = g.team; renderTabs(); renderTable(); renderHeat(); });
       return btn;
     }));
   }
@@ -409,16 +374,17 @@
       return dir * (va - vb) || a.name.localeCompare(b.name);
     });
 
-    const maxFails = Math.max(1, ...rows.map((s) => s.fails.length));
+    const maxSaves = Math.max(1, ...rows.map((s) => s.saves));
     const body = $('stats-body');
-    body.replaceChildren(...rows.map((s) => {
+    body.replaceChildren(...rows.map((s, i) => {
       const fill = el('div', { class: 'fill' });
-      fill.style.width = (100 * s.fails.length) / maxFails + '%';
-      const failsCell = el('td', { class: 'num fails-cell' }, fill, el('span', { text: String(s.fails.length) }));
+      fill.style.width = (100 * s.saves) / maxSaves + '%';
+      const savesCell = el('td', { class: 'num bar-cell' }, fill, el('span', { text: String(s.saves) }));
       const tr = el('tr', s.name === state.selected ? { class: 'selected' } : {},
-        el('td', { text: s.name }),
-        failsCell,
-        el('td', { class: 'num', text: String(s.saves) }),
+        el('td', { class: 'num rank', text: String(i + 1) }),
+        el('td', { class: 'player', text: s.name }),
+        savesCell,
+        el('td', { class: 'num', text: String(s.fails.length) }),
         el('td', { class: 'num', text: String(s.last) }),
         el('td', { class: 'num', text: s.fails.length ? fmtSec(s.longest) : '–' }),
         el('td', { class: 'num', text: s.fails.length ? fmtSec(s.median) : '–' }),
@@ -431,41 +397,10 @@
       return tr;
     }));
 
-    document.querySelectorAll('#stats-table th').forEach((th) => {
+    document.querySelectorAll('#stats-table th[data-sort]').forEach((th) => {
       const active = th.dataset.sort === state.sortKey;
       th.classList.toggle('sorted', active);
       th.classList.toggle('asc', active && !state.sortDesc);
-    });
-  }
-
-  /** Time alive: same shape as the fails table, but stretches without freeze instead. */
-  function renderUnfrozen() {
-    const dir = state.unfSortDesc ? -1 : 1;
-    const rows = unfrozenStats();
-    rows.sort((a, b) => {
-      const va = a[state.unfSortKey], vb = b[state.unfSortKey];
-      if (typeof va === 'string') return dir * va.localeCompare(vb);
-      return dir * (va - vb) || a.name.localeCompare(b.name);
-    });
-
-    $('unfrozen').hidden = rows.length === 0;
-    $('unfrozen-body').replaceChildren(...rows.map((s) => {
-      const tr = el('tr', s.name === state.aliveSelected ? { class: 'selected' } : {},
-        el('td', { text: s.name }),
-        el('td', { class: 'num', text: fmtSec(s.longest) }),
-        el('td', { class: 'num', text: fmtSec(s.median) }),
-        el('td', { class: 'num', text: clock(secs(s.total)) }));
-      tr.addEventListener('click', () => {
-        state.aliveSelected = state.aliveSelected === s.name ? null : s.name;
-        renderUnfrozen();
-        renderAliveDetail();
-      });
-      return tr;
-    }));
-    document.querySelectorAll('#unfrozen-table th').forEach((th) => {
-      const active = th.dataset.sort === state.unfSortKey;
-      th.classList.toggle('sorted', active);
-      th.classList.toggle('asc', active && !state.unfSortDesc);
     });
   }
 
@@ -487,12 +422,13 @@
     }));
 
     const body = $('saves-body');
-    body.replaceChildren(...(active ? active.rows : []).map((p) => el('tr', {},
+    body.replaceChildren(...(active ? active.rows : []).map((p, i) => el('tr', {},
+      el('td', { class: 'num rank', text: String(i + 1) }),
       el('td', { text: p.victim }),
       el('td', { class: 'num', text: String(p.count) }))));
   }
 
-  // ---------- detail chart pieces (fail density, last moments, time alive) --
+  // ---------- detail chart pieces (fail density, last moments) -----------------------------
   const NS = 'http://www.w3.org/2000/svg';
   const H = 120, PAD = 12;
   // Alive palette: pale mint for mostly-frozen sections, deep teal for fully alive.
@@ -559,18 +495,8 @@
     for (const p of state.result.players)
       for (const c of binFails(p, bins)) if (c > globalMax) globalMax = c;
 
-    // Chokepoint: the densest fixed 1% of the demo (independent of the chart
-    // resolution), reported when that stretch runs at least twice the player's
-    // own average fail rate.
-    const starts = filteredRuns(player).map((run) => run[0]).sort((a, b) => a - b);
-    const winTicks = 0.01 * span;
-    let peakCount = 0, peakAt = 0;
-    for (let L = 0, R = 0; L < starts.length; L++) {
-      while (R < starts.length && starts[R] - starts[L] < winTicks) R++;
-      if (R - L > peakCount) { peakCount = R - L; peakAt = L; }
-    }
-    const peakRatio = starts.length ? (peakCount / starts.length) * 100 : 0;
-    const avgPerMin = starts.length / (secs(span) / 60);
+    // Fail rate over the whole demo, independent of the chart resolution.
+    const avgPerMin = filteredRuns(player).length / (secs(span) / 60);
 
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', `0 0 1000 ${H}`);
@@ -594,12 +520,6 @@
     const axis = el('div', { class: 'axis' }, el('span', { text: '0:00' }), el('span', { text: clock(secs(span)) }));
     const notes = [];
     notes.push(el('p', { class: 'notice', text: `Fail rate: ${avgPerMin.toFixed(1)} per minute` }));
-    if (peakCount && peakRatio >= 2) {
-      const winEnd = Math.min(starts[peakAt] + winTicks, first + span); // never past the demo end
-      notes.push(el('p', { class: 'notice', text:
-        `Most fails around ${clock(secs(starts[peakAt] - first))} – ${clock(secs(winEnd - first))} ` +
-        `(${peakRatio.toFixed(1)}× average rate)` }));
-    }
     $('timeline').replaceChildren(svg, axis, ...notes);
 
     // Every moment he was the only one not in freeze: a marker on a timeline
@@ -661,71 +581,14 @@
     }));
   }
 
-  /** The Time alive detail view: how much of each section the player spent alive. */
-  function renderAliveDetail() {
-    const section = $('alive-detail');
-    const pres = state.result.presence.find((q) => q.name === state.aliveSelected);
-    if (!pres) { section.hidden = true; return; }
-    section.hidden = false;
-
-    const player = state.result.players.find((p) => p.name === state.aliveSelected);
-    const runs = player ? player.runs : [];
-    const first = state.result.firstTick;
-    const span = Math.max(1, state.result.lastTick - first);
-    const total = Math.max(0, pres.last - pres.first - runs.reduce((sum, r) => sum + (r[1] - r[3]), 0));
-    $('alive-detail-title').textContent = `${state.aliveSelected} – ${clock(secs(total))} alive`;
-
-    // Alive time per percentile: 3% sections normally, or 1% when "View detailed"
-    // is on. Bar height = share of the section seen and not frozen.
-    const pct = state.aliveDetailed ? 1 : 3;
-    const bins = Math.round(100 / pct);
-    const binW = 1000 / bins;
-    const binDur = span / bins;
-    const tally = new Array(bins).fill(0);
-    for (let i = 0; i < bins; i++) {
-      const t0 = first + i * binDur, t1 = t0 + binDur;
-      const seen = Math.min(pres.last, t1) - Math.max(pres.first, t0);
-      let frozen = 0;
-      for (const run of runs) {
-        const ov = Math.min(run[0] + run[1], t1) - Math.max(run[0], t0);
-        // Prorate the run's bridged gap over its length (its exact ticks are unknown here).
-        if (ov > 0) frozen += ov * (run[1] - run[3]) / run[1];
-      }
-      tally[i] = Math.max(0, seen - frozen);
-    }
-
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', `0 0 1000 ${H}`);
-    svg.setAttribute('preserveAspectRatio', 'none');
-    chartGrid(svg);
-    for (let i = 0; i < bins; i++) {
-      if (!tally[i]) continue;
-      const t = Math.min(1, tally[i] / binDur);
-      const h = Math.max(2, t * (H - PAD));
-      const x = i * binW + 1.5, w = binW - 3, y = H - h;
-      const bar = document.createElementNS(NS, 'path');
-      bar.setAttribute('class', 'alive');
-      bar.setAttribute('fill', ALIVE_PALETTE[Math.min(ALIVE_PALETTE.length - 1, Math.floor(t * ALIVE_PALETTE.length))]);
-      bar.setAttribute('d', barPath(x, y, w, h));
-      const title = document.createElementNS(NS, 'title');
-      title.textContent = `${binLabel(i, bins, binDur)}: ${secs(tally[i]).toFixed(1)} s alive`;
-      bar.append(title);
-      svg.append(bar);
-    }
-    $('alive-timeline').replaceChildren(svg,
-      el('div', { class: 'axis' }, el('span', { text: '0:00' }), el('span', { text: clock(secs(span)) })));
-  }
-
   // ---------- heatmap -------------------------------------------------------------------
   //
   // Every character position in the demo is counted onto a map tile, 10 times per
   // second. Nobody stands on a single tile for long, so the heat is summed into
-  // square areas of N x N tiles (6 x 6 by default) - "we got stuck in this room",
-  // not "this one 32-pixel tile". The area size is switchable.
-  //
-  // Two layers come out of that: time spent in the area, and how much of that time
-  // was spent frozen. The second one is the chokepoint view. The map itself is the
-  // one embedded in the demo (see js/map-reader.js), so this needs no network.
+  // fixed 6 x 6 tile areas - "we got stuck in this room", not "this one 32-pixel
+  // tile". The layer is always time spent in the area (the frozen-time layer was
+  // dropped as redundant). The map itself is the one embedded in the demo (see
+  // js/map-reader.js), so this needs no network.
 
   const HEAT_BG = {
     1: [52, 58, 72],    // solid
@@ -736,16 +599,22 @@
   };
   const HEAT_BG_DEFAULT = [19, 23, 30];
   // Yellow -> orange -> red, with the alpha growing too, so quiet spots stay quiet.
+  // The floor sits high enough that a merely busy area is clearly visible over the
+  // dark map, while the top is fully opaque so the hottest spot always pops.
   const HEAT_RAMP = Array.from({ length: 64 }, (_, i) => {
     const q = i / 63;
-    return [255, Math.round(235 - 200 * q), Math.round(60 - 60 * q), 0.55 + 0.45 * q];
+    return [255, Math.round(240 - 210 * q), Math.round(70 - 70 * q), 0.55 + 0.4 * q];
   });
 
   const heatView = {
     data: null,       // last aggregate, kept so zoom/pan can redraw without recomputing
-    canvas: null,     // offscreen, 1 pixel per tile
+    canvas: null,     // offscreen, 1 pixel per tile: the heat colours only, see-through elsewhere
     ctx: null,        // 2d context of that offscreen canvas
     image: null,
+    flat: null,       // offscreen, 1 pixel per tile: plain game-layer colours, until the real map is ready
+    design: null,     // DDA.MapDesign: the map as it looks in the game (js/map-design.js)
+    designFor: null,  // the result the design belongs to
+    pending: false,   // a frame is scheduled to render missing map chunks
     width: 0,         // CSS width the canvas was last sized for
     scale: 0, ox: 0, oy: 0, fit: 1,
     fitted: false,    // scale/ox/oy still need to be set for the current canvas size
@@ -773,9 +642,9 @@
   }
 
   /**
-   * Sums the selected players' tiles into N x N areas, plus totals per player.
-   * Called on every mode/selection/size change; costs little because only visited
-   * tiles are stored (a few thousand).
+   * Sums the selected players' tiles into 6 x 6 areas, plus totals per player.
+   * Called on every player selection; costs little because only visited tiles are
+   * stored (a few thousand).
    */
   function heatMapData() {
     const d = state.result.heat;
@@ -788,14 +657,13 @@
     const totals = new Map(members.map((n) => [n, 0]));
     const areas = new Map();
     const cellsByName = new Map(d.players.map((p) => [p.name, p.cells]));
-    const frozen = state.heat.mode === 'freeze';
 
     for (const name of members) {
       const cells = cellsByName.get(name);
       if (!cells) continue;
       const on = !isolated || name === isolated;
       for (let i = 0; i < cells.length; i += 3) {
-        const ticks = frozen ? cells[i + 2] : cells[i + 1];
+        const ticks = cells[i + 1]; // time spent (the freeze layer was dropped)
         if (!ticks) continue;
         totals.set(name, totals.get(name) + ticks);
         if (!on) continue;
@@ -820,7 +688,7 @@
     return { W, H, chunk, cols, rows, weights, max, totals, top, isolated };
   }
 
-  /** Paints background + heat into a 1-pixel-per-tile canvas; each area is one flat colour. */
+  /** Paints the heat into a 1-pixel-per-tile canvas (each area one flat colour, see-through elsewhere). */
   function paintHeat(view) {
     if (!heatView.canvas || heatView.canvas.width !== view.W || heatView.canvas.height !== view.H) {
       heatView.canvas = document.createElement('canvas');
@@ -828,32 +696,123 @@
       heatView.canvas.height = view.H;
       heatView.ctx = heatView.canvas.getContext('2d');
       heatView.image = heatView.ctx.createImageData(view.W, view.H);
+      heatView.flat = null;
     }
-    const grid = state.result.heat.grid;
     const data = heatView.image.data;
     const { chunk, cols, weights } = view;
     for (let ty = 0; ty < view.H; ty++) {
       const row = Math.floor(ty / chunk) * cols;
       for (let tx = 0; tx < view.W; tx++) {
-        const k = ty * view.W + tx;
-        const bg = HEAT_BG[grid[k]] || HEAT_BG_DEFAULT;
-        let r = bg[0], g = bg[1], b = bg[2];
+        const o = (ty * view.W + tx) * 4;
         const value = weights[row + Math.floor(tx / chunk)];
-        if (value) {
-          const q = Math.sqrt(value / view.max); // square root: one huge spot must not hide the rest
-          const c = HEAT_RAMP[Math.min(HEAT_RAMP.length - 1, Math.floor(q * HEAT_RAMP.length))];
-          r += (c[0] - r) * c[3];
-          g += (c[1] - g) * c[3];
-          b += (c[2] - b) * c[3];
-        }
-        const o = k * 4;
-        data[o] = r;
-        data[o + 1] = g;
-        data[o + 2] = b;
-        data[o + 3] = 255;
+        if (!value) { data[o + 3] = 0; continue; }
+        const q = Math.sqrt(value / view.max); // square root: one huge spot must not hide the rest
+        const c = HEAT_RAMP[Math.min(HEAT_RAMP.length - 1, Math.floor(q * HEAT_RAMP.length))];
+        data[o] = c[0];
+        data[o + 1] = c[1];
+        data[o + 2] = c[2];
+        data[o + 3] = Math.round(c[3] * 255);
       }
     }
     heatView.ctx.putImageData(heatView.image, 0, 0);
+    if (!heatView.flat) heatView.flat = paintFlatMap(view);
+  }
+
+  /** The game layer in plain colours: the background until (or if never) the real map is drawn. */
+  function paintFlatMap(view) {
+    const c = document.createElement('canvas');
+    c.width = view.W;
+    c.height = view.H;
+    const ctx = c.getContext('2d');
+    const image = ctx.createImageData(view.W, view.H);
+    const grid = state.result.heat.grid;
+    for (let k = 0; k < view.W * view.H; k++) {
+      const bg = HEAT_BG[grid[k]] || HEAT_BG_DEFAULT;
+      image.data[k * 4] = bg[0];
+      image.data[k * 4 + 1] = bg[1];
+      image.data[k * 4 + 2] = bg[2];
+      image.data[k * 4 + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+    return c;
+  }
+
+  /** Starts drawing the real map (tilesets, colours) for the current result; redraws when it is ready. */
+  function loadHeatDesign() {
+    const r = state.result;
+    if (heatView.designFor === r) return;
+    heatView.designFor = r;
+    heatView.design = null;
+    const bytes = r && r.heat && r.heat.mapFile;
+    if (!bytes || !DDA.loadMapDesign) return; // older cached results carry no map file: plain colours
+    DDA.loadMapDesign(bytes).then((design) => {
+      if (heatView.designFor !== r) return;
+      if (design.width !== r.heat.width || design.height !== r.heat.height) return;
+      heatView.design = design;
+      if (heatView.data) drawHeat(heatView.data);
+    }).catch((err) => {
+      console.warn('Map graphics unavailable, using plain colours:', err);
+    });
+  }
+
+  /**
+   * Draws the real map into the view: the whole-map miniature first (always ready),
+   * then sharp chunks on top when zoomed in. Missing chunks are rendered a few per
+   * frame, so zooming never freezes the page.
+   */
+  function drawHeatMapLayer(ctx, view, dpr, mw, mh) {
+    const design = heatView.design;
+    const bgc = design.background;
+    if (bgc) {
+      const canvas = ctx.canvas;
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height / dpr);
+      grad.addColorStop(0, `rgb(${bgc.top.join(',')})`);
+      grad.addColorStop(1, `rgb(${bgc.bottom.join(',')})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+    }
+    ctx.imageSmoothingEnabled = heatView.scale < 1;
+    ctx.drawImage(design.mini, heatView.ox, heatView.oy, mw, mh);
+
+    const want = heatView.scale * dpr;
+    if (want < 3) return;
+    let level = 4;
+    while (level < 64 && level < want * 0.9) level *= 2;
+    const CH = DDA.MapDesign.CHUNK_PX, per = CH / level; // tiles per chunk
+    const cw = ctx.canvas.width / dpr, chh = ctx.canvas.height / dpr;
+    const fx = Math.max(0, Math.floor(-heatView.ox / heatView.scale / per));
+    const fy = Math.max(0, Math.floor(-heatView.oy / heatView.scale / per));
+    const lx = Math.min(Math.ceil(view.W / per), Math.ceil((cw - heatView.ox) / heatView.scale / per));
+    const ly = Math.min(Math.ceil(view.H / per), Math.ceil((chh - heatView.oy) / heatView.scale / per));
+    const started = performance.now();
+    let missing = false;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); // device pixels, so chunk edges land on whole pixels
+    ctx.imageSmoothingEnabled = true;
+    // Never paint past the map's edge (the last chunk row/column is partly empty).
+    ctx.beginPath();
+    ctx.rect(Math.round(heatView.ox * dpr), Math.round(heatView.oy * dpr), Math.round(mw * dpr), Math.round(mh * dpr));
+    ctx.clip();
+    for (let cy = fy; cy < ly; cy++) {
+      for (let cx = fx; cx < lx; cx++) {
+        const render = performance.now() - started < 30;
+        const chunk = design.chunk(level, cx, cy, render);
+        if (!chunk) { missing = true; continue; }
+        const x0 = Math.round((heatView.ox + cx * per * heatView.scale) * dpr);
+        const y0 = Math.round((heatView.oy + cy * per * heatView.scale) * dpr);
+        const x1 = Math.round((heatView.ox + (cx + 1) * per * heatView.scale) * dpr);
+        const y1 = Math.round((heatView.oy + (cy + 1) * per * heatView.scale) * dpr);
+        ctx.drawImage(chunk, x0, y0, x1 - x0, y1 - y0);
+      }
+    }
+    ctx.restore();
+    if (missing && !heatView.pending) {
+      heatView.pending = true;
+      setTimeout(() => {
+        heatView.pending = false;
+        if (heatView.data === view) drawHeat(view);
+      }, 0);
+    }
   }
 
   /** Gives the canvas a height that matches the map's aspect ratio. */
@@ -898,8 +857,63 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = heatView.scale < 1; // big maps shrink smoothly, zoomed tiles stay crisp
-    ctx.drawImage(heatView.canvas, heatView.ox, heatView.oy, mw, mh);
+    if (heatView.design) {
+      drawHeatMapLayer(ctx, view, dpr, mw, mh);
+    } else {
+      ctx.imageSmoothingEnabled = heatView.scale < 1;
+      ctx.drawImage(heatView.flat, heatView.ox, heatView.oy, mw, mh);
+    }
+    if (state.heat.show) {
+      ctx.imageSmoothingEnabled = heatView.scale < 1; // big maps shrink smoothly, zoomed areas stay crisp
+      ctx.drawImage(heatView.canvas, heatView.ox, heatView.oy, mw, mh);
+    }
+
+    // Faint lines on the area borders: they show that the colour blocks are
+    // 6 x 6 areas, not one blob, so the hover coordinates make sense.
+    if (heatView.scale * view.chunk >= 10) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, .16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let cx = 1; cx < view.cols; cx++) {
+        const x = Math.round(heatView.ox + cx * view.chunk * heatView.scale) + 0.5;
+        ctx.moveTo(x, heatView.oy);
+        ctx.lineTo(x, heatView.oy + mh);
+      }
+      for (let cy = 1; cy < view.rows; cy++) {
+        const y = Math.round(heatView.oy + cy * view.chunk * heatView.scale) + 0.5;
+        ctx.moveTo(heatView.ox, y);
+        ctx.lineTo(heatView.ox + mw, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // With the heat colours off, the busiest areas stay findable as numbered outlines.
+    if (!state.heat.show) {
+      ctx.save();
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      view.top.forEach((a, i) => {
+        const x = heatView.ox + a.bx * heatView.scale, y = heatView.oy + a.by * heatView.scale;
+        const w = a.w * heatView.scale, h = a.h * heatView.scale;
+        ctx.strokeStyle = 'rgba(0, 0, 0, .7)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, w, h);
+        ctx.strokeStyle = 'rgb(255, 190, 40)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, y, w, h);
+        const r = 8, bx = x + w / 2, by = y - r - 2 < 0 ? y + h + r + 2 : y - r - 2;
+        ctx.fillStyle = 'rgb(255, 190, 40)';
+        ctx.beginPath();
+        ctx.arc(bx, by, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1a1205';
+        ctx.fillText(String(i + 1), bx, by + 0.5);
+      });
+      ctx.restore();
+    }
 
     const box = heatView.pin || heatView.hover;
     if (box) {
@@ -936,21 +950,12 @@
     }
     const cx = Math.floor(tx / view.chunk), cy = Math.floor(ty / view.chunk);
     const ticks = view.weights[cy * view.cols + cx];
-    const label = state.heat.mode === 'freeze' ? 'frozen' : 'spent';
-    out.textContent = `Area ${cx * view.chunk}, ${cy * view.chunk} — ${ticks ? heatDur(ticks) + ' ' + label : 'not visited'}`;
+    out.textContent = ticks
+      ? `The ${view.chunk} × ${view.chunk} area at ${cx * view.chunk}, ${cy * view.chunk}: ${heatDur(ticks)} spent`
+      : `The ${view.chunk} × ${view.chunk} area at ${cx * view.chunk}, ${cy * view.chunk}: nobody stood here`;
   }
 
-  function renderHeatModes() {
-    for (const btn of document.querySelectorAll('#heat-modes .tab')) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.heat.mode));
-    }
-    for (const btn of document.querySelectorAll('#heat-chunks .tab')) {
-      btn.setAttribute('aria-pressed', String(Number(btn.dataset.chunk) === state.heat.chunk));
-    }
-    $('heat-top-unit').textContent = state.heat.mode === 'freeze' ? 'Frozen' : 'Spent';
-  }
-
-  /** "Everyone" plus one chip per player, each with their total in the current layer. */
+  /** "Everyone" plus one chip per player, each with their total time spent. */
   function renderHeatPlayers(view) {
     const box = $('heat-players');
     const chip = (label, name, ticks) => {
@@ -983,7 +988,6 @@
       return;
     }
     const best = view.top[0].total;
-    const frac = state.heat.mode === 'freeze' ? 'frozen' : 'spent';
     body.replaceChildren(...view.top.map((b, i) => {
       const fill = el('div', { class: 'fill' });
       fill.style.width = (100 * b.total) / best + '%';
@@ -992,9 +996,9 @@
       const tr = el('tr', {},
         el('td', { class: 'num', text: String(i + 1) }),
         el('td', { class: 'heat-spot', text: `${b.bx}, ${b.by}` }),
-        el('td', { class: 'num fails-cell heat-cell' }, fill, el('span', { text: heatDur(b.total) })),
+        el('td', { class: 'num bar-cell heat-cell' }, fill, el('span', { text: heatDur(b.total) })),
         el('td', { class: 'heat-people', text: people }));
-      tr.title = `${heatDur(b.total)} ${frac} in tiles ${b.bx}–${b.bx + b.w - 1}, ` +
+      tr.title = `${heatDur(b.total)} spent in tiles ${b.bx}–${b.bx + b.w - 1}, ` +
         `${b.by}–${b.by + b.h - 1} — click to zoom there`;
       tr.addEventListener('mouseenter', () => { heatView.hover = b; drawHeat(view); });
       tr.addEventListener('mouseleave', () => { heatView.hover = null; drawHeat(view); });
@@ -1030,14 +1034,17 @@
     const view = heatMapData();
     heatView.data = view;
     paintHeat(view);
-    renderHeatModes();
+    loadHeatDesign();
+    const toggle = $('heat-toggle');
+    toggle.setAttribute('aria-pressed', String(!state.heat.show));
+    toggle.textContent = state.heat.show ? 'Hide heat' : 'Show heat';
+    $('heat-legend').classList.toggle('off', !state.heat.show);
     renderHeatPlayers(view);
     renderHeatTop(view);
 
-    const layer = state.heat.mode === 'freeze' ? 'frozen' : 'spent';
     $('heat-note').textContent = view.top.length
-      ? `Busiest ${view.chunk} × ${view.chunk} area: ${heatDur(view.top[0].total)} ${layer}`
-      : `Nothing ${layer} recorded.`;
+      ? `Busiest ${view.chunk} × ${view.chunk} area: ${heatDur(view.top[0].total)} spent`
+      : 'Nothing recorded for this team.';
     $('heat-legend-max').textContent = heatDur(view.max);
     $('heat-cursor').textContent = 'Scroll to zoom, drag to move, double-click to reset.';
 
@@ -1051,10 +1058,8 @@
     renderSummary();
     renderTabs();
     renderTable();
-    renderUnfrozen();
     renderSaves();
     renderDetail();
-    renderAliveDetail();
     $('results').hidden = false;
     renderHeat();
   }
@@ -1088,7 +1093,6 @@
   function applyResult(result) {
     state.result = result;
     state.selected = null;
-    state.aliveSelected = null;
     state.team = null;
     // Demos without any recorded team state (older 0.6 recordings, some
     // tournament clients) would otherwise show "Players 0" and no table at
@@ -1100,6 +1104,7 @@
     heatView.pin = null;
     heatView.hover = null;
     heatView.data = null;
+    heatView.flat = null;
     renderAll();
   }
 
@@ -1122,7 +1127,7 @@
     let buffer;
     try { buffer = await file.arrayBuffer(); } catch (e) { return showError('Could not read the file.'); }
 
-    const worker = new Worker('js/worker.js?v=20261118a');
+    const worker = new Worker('js/worker.js?v=20261204a');
     worker.onmessage = (event) => {
       const msg = event.data;
       if (msg.type === 'progress') {
@@ -1403,33 +1408,13 @@
     $('detail-zoom').setAttribute('aria-pressed', String(state.detailed));
     renderDetail();
   });
-  $('alive-zoom').addEventListener('click', () => {
-    state.aliveDetailed = !state.aliveDetailed;
-    $('alive-zoom').textContent = state.aliveDetailed ? 'View basic' : 'View detailed';
-    $('alive-zoom').setAttribute('aria-pressed', String(state.aliveDetailed));
-    renderAliveDetail();
-  });
   // ---------- heatmap controls ------------------------------------------------------------
 
-  $('heat-modes').addEventListener('click', (event) => {
-    const btn = event.target.closest('button[data-mode]');
-    if (!btn || !state.result) return;
-    state.heat.mode = btn.dataset.mode;
-    heatView.pin = null;
-    renderHeat();
+  $('heat-toggle').addEventListener('click', () => {
+    state.heat.show = !state.heat.show;
+    if (heatView.data) renderHeat();
   });
-  $('heat-chunks').addEventListener('click', (event) => {
-    const btn = event.target.closest('button[data-chunk]');
-    if (!btn || !state.result) return;
-    const chunk = Number(btn.dataset.chunk);
-    if (!chunk || chunk === state.heat.chunk) return;
-    state.heat.chunk = chunk;
-    // The pinned/hovered box belonged to the old grid; keep the zoom though, so
-    // switching area size does not throw you back to the whole map.
-    heatView.pin = null;
-    heatView.hover = null;
-    renderHeat();
-  });
+
   $('heat-reset').addEventListener('click', () => {
     heatView.fitted = false;
     heatView.pin = null;
@@ -1498,29 +1483,30 @@
     }).observe(heatCanvas.parentElement);
   }
 
-  document.querySelectorAll('#stats-table th').forEach((th) => th.addEventListener('click', () => {
+  document.querySelectorAll('#stats-table th[data-sort]').forEach((th) => th.addEventListener('click', () => {
     const key = th.dataset.sort;
     state.sortDesc = state.sortKey === key ? !state.sortDesc : key !== 'name';
     state.sortKey = key;
     if (state.result) renderTable();
-  }));
-  document.querySelectorAll('#unfrozen-table th').forEach((th) => th.addEventListener('click', () => {
-    const key = th.dataset.sort;
-    state.unfSortDesc = state.unfSortKey === key ? !state.unfSortDesc : key !== 'name';
-    state.unfSortKey = key;
-    if (state.result) renderUnfrozen();
   }));
 
   // Reloaded or came back from the fun page? Show this tab's last analysis again.
   (async () => {
     try {
       const saved = await DDA.DemoCache.load();
-      if (!saved || !saved.result || state.result) return;
-      if (saved.file) {
-        state.file = saved.file instanceof File
+      if (!saved || state.result) return;
+      const savedFile = saved.file
+        ? (saved.file instanceof File
           ? saved.file
-          : new File([saved.file], saved.name, { lastModified: saved.lastModified });
+          : new File([saved.file], saved.name, { lastModified: saved.lastModified }))
+        : null;
+      // A demo dropped on the fun page comes without a full analysis: run it here,
+      // so this page shows the same (newest) demo as the fun page.
+      if (!saved.result) {
+        if (savedFile) handleFile(savedFile);
+        return;
       }
+      if (savedFile) state.file = savedFile;
       applyResult(saved.result);
       rememberFun(saved.result, saved.name);
       const note = $('restore-note');

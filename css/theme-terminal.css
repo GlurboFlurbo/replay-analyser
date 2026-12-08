@@ -1,0 +1,79 @@
+/* ==========================================================================
+   Design "Terminal": brutalist and monospace. The rail moves to the right,
+   panes are hard-edged boxes with offset shadows, signal-yellow accent.
+   Only active on <html data-theme="terminal"> (set by js/theme.js).
+   ========================================================================== */
+
+:root[data-theme="terminal"] {
+  --rail: #000;
+  --bg: #0e0e0c;
+  --raise: #23231f;
+  --line: #3b3b34;
+  --text: #f4f4ea;
+  --muted: #9c9c8c;
+  --accent: #ffd60a;
+  --accent-soft: rgba(255, 214, 10, 0.16);
+  --on-accent: #000;
+  --danger: #ff5370;
+  --display: "Cascadia Mono", "JetBrains Mono", "SF Mono", Consolas, ui-monospace, monospace;
+  --pad: 1.25rem;
+
+  * { border-radius: 0 !important; }
+  body { font: 14px/1.6 var(--display); background: var(--rail); }
+  h2 { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  h2::before { content: "> "; color: var(--accent); }
+  h3 { color: var(--accent); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.06em; }
+  th, .card .label, .controls h2, .rail-nav::before { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.72rem; }
+  code { background: var(--accent); color: var(--on-accent); }
+
+  .rail { gap: 1.5rem; background: var(--rail); }
+  .brand h1 { font-size: 1.35rem; text-transform: uppercase; line-height: 1.15; background: var(--accent); color: var(--on-accent); padding: 0.5rem 0.6rem; }
+  .rail-note { border-left: 0; padding: 0.6rem 0.7rem; border: 1px dashed var(--muted); }
+  .rail-nav a::before { content: "./"; color: var(--muted); }
+  .rail-nav a:hover { background: var(--accent); color: var(--on-accent); }
+  .rail-switch { border: 2px solid var(--text); box-shadow: 4px 4px 0 var(--accent); text-transform: uppercase; font-size: 0.8rem; }
+  .rail-switch:hover { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--accent); border-color: var(--text); }
+
+  /* rail on the right on wide screens */
+  @media (min-width: 1001px) {
+    .app { grid-template-columns: minmax(0, 1fr) var(--rail-w); }
+    .rail { grid-column: 2; grid-row: 1; border-right: 0; border-left: 2px solid var(--accent); }
+    .stage { grid-column: 1; grid-row: 1; }
+  }
+
+  /* boxes with hard shadows instead of seams */
+  .dash { gap: 1.25rem; padding: 1.25rem 1.5rem 1.5rem 1.25rem; background: none; border: 0; }
+  .pane { border: 2px solid var(--line); box-shadow: 6px 6px 0 var(--raise); }
+  .pane:focus-within, .pane:hover { border-color: var(--muted); }
+  .card .value { color: var(--text); }
+  .card:first-child .value { background: var(--accent); color: var(--on-accent); padding: 0 0.4rem; display: inline-block; }
+
+  .drop-zone {
+    border: 2px dashed var(--accent); margin: 1.25rem;
+    background-color: var(--bg);
+    background-image: repeating-linear-gradient(0deg, rgba(255, 214, 10, 0.05) 0 1px, transparent 1px 4px);
+    background-size: auto;
+  }
+  .drop-zone.dragging { background-color: #1d1a05; background-image: repeating-linear-gradient(0deg, rgba(255, 214, 10, 0.18) 0 1px, transparent 1px 4px); }
+  .drop-title { text-transform: uppercase; font-size: clamp(2rem, 5vw, 4rem); }
+  .drop-title::after { content: "_"; color: var(--accent); animation: term-blink 1s steps(1) infinite; }
+  .drop-list li::before { content: "[ ] "; color: var(--accent); }
+  .app:has(#results:not([hidden])) .drop-zone { margin: 1.25rem 1.5rem 0 1.25rem; border: 2px dashed var(--line); background-image: none; }
+  .app:has(#results:not([hidden])) .drop-title { font-size: 0.95rem; }
+  .app:has(#results:not([hidden])) .drop-title::before { font-family: inherit; }
+
+  .watch-replay, .tabs .tab, .heat-reset { text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.04em; }
+  .watch-replay { border: 2px solid var(--text); box-shadow: 4px 4px 0 var(--text); }
+  .watch-replay:hover, .watch-replay:focus-visible { background: var(--accent); border-color: var(--text); transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--text); }
+  .watch-replay.secondary { box-shadow: 4px 4px 0 var(--line); }
+  .tabs .tab[aria-selected="true"], .tabs .tab[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  #stats-body tr.selected td.player { color: var(--accent); }
+  .bar-cell .fill { border-right-width: 3px; }
+  .bar-fill { background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 10px); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .drop-title::after { animation: none; }
+  }
+}
+
+@keyframes term-blink { 50% { opacity: 0; } }

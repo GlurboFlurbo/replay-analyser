@@ -87,7 +87,8 @@
       for (let i = 1; i <= 16; i++) uuid += bytes[i].toString(16).padStart(2, '0');
       return { uuid, id: -1, ints: readVarints(bytes, 17) };
     }
-    return { uuid: null, id: h.v >> 1, ints: readVarints(bytes, h.p) };
+    // `bytes` and `body` let a collector read the raw strings too (chat text).
+    return { uuid: null, id: h.v >> 1, ints: readVarints(bytes, h.p), bytes, body: h.p };
   }
 
   /**
@@ -209,4 +210,5 @@
   DDA.readHeader = readHeader;
   DDA.parseDemo = parseDemo;
   DDA.decodeMessage = decodeMessage;
+  DDA.readVarint = readVarint;
 })(globalThis);

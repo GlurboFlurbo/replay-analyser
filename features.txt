@@ -1,30 +1,53 @@
 features:
 - time survived (total, average, maximum) ☑️
 - updowns zu safe statistic hinzufügen ☑️
-- average position
 - times last ☑️
 - team stats
 	- check fails from all players and find chokepoints ☑️
 	- find points where a team was stuck on for a while ☑️
+- platen safes implentieren, so dass die person, welche den anderen auf die platte zieht den safe bekommt 
+- numbers to see your placement ☑️
+- replay im browser anzeigen ☑️
+- median version (☑️)
+- transparency slider for heatmap ☑️
+- use map design for heatmap ☑️
+
 
 funny:
-- aled statistic 
+- aled statistic ☑️
 - times dj used ☑️
-- missed hooks (only count missed hooks when you have 1 or 0 jumps, not 2)
 - times emoted ☑️
-- chatter tierlist
-- troll / adhs - hammer while someone is alive
+- chatter tierlist ☑️
+- A/D presses ☑️
 
 
 bugs:
 - spec -> unspec gibt einen extra fail (☑️)
-- wenn aus freeze gedragged wird gibt einen extra fail (☑️)
+- wenn aus freeze gedragged wird gibt einen extra fail ☑️
 - replay kann man noch nicht gescheit durchskipen ☑️
-- in 128 player octagores sind Kyube und Jonas nicht in den stats zu sehen, vorallem nicht in deren eigenen demos (☑️ - 128 slots + varint fix)
-- falsche teams in stats (champloo team 185 statt 12) (☑️ - DDNet varint + last-team-wins)
+- in 128 player octagores sind Kyube und Jonas nicht in den stats zu sehen, vorallem nicht in deren eigenen demos ☑️
+- falsche teams in stats (champloo team 185 statt 12) ☑️
+- barnii in team 0 in Spirits path demo. in barnii's demo he appears in team 5 ☑️
+- overwrites .demo file when going from fun to main stats ☑️
+- 
+
+Design:
+1. statt alles in blog-post style eine eigne sub-page für alles
 
 
-- detail view slider für %
-- median version (☑️)
-- undo last cooldown ☑️
-- ddrace network website kann replay im browser anzeigen. (anschauen ob man das klauen kann)☑️
+
+NEW WEBSITE IDEA:
+- PLAYSTYLE ANALYZER
+- Let the player upload X replays, analyse them and give them feedback on what type of player they are. Rusher, Anchor, goat, able to clutch, last fumbler etc.
+
+
+-----------------------------------
+
+Ranking features:
+- time spent dead should subtract points
+- bestimmte zeit bzw. bestimmte % der map ignorieren
+- Skips anzeigen lassen und einen skip true oder skip false toggle button daneben machen
+
+Ranking bugs:
+
+- if landing near frozen player it doesn't count landing near them

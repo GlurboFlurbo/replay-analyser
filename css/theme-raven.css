@@ -1,0 +1,63 @@
+/* ==========================================================================
+   Design "Raven": after ravenkog.com's purple look. A dusk gradient from deep
+   violet to plum, rounded raised cards, and a coral-pink accent with uppercase
+   coral section headings. Colours are eyeballed from a screenshot.
+   Only active on <html data-theme="raven"> (set by js/theme.js).
+   ========================================================================== */
+
+:root[data-theme="raven"] {
+  color-scheme: dark;
+  --rail: #15111c;
+  --bg: #1d1828;        /* card surface */
+  --raise: #2a2238;
+  --line: rgba(240, 225, 245, 0.09);
+  --text: #f3eef5;
+  --muted: #9d91aa;
+  --accent: #f0907a;    /* coral headings / links */
+  --accent-soft: rgba(240, 144, 122, 0.14);
+  --on-accent: #1a1220;
+  --danger: #ff6b7d;
+  --pink: linear-gradient(135deg, #d9647e, #ec8f76);
+
+  body {
+    background: linear-gradient(160deg, #191524 0%, #221a2e 45%, #3d2a3c 100%) fixed;
+  }
+
+  .rail { background: rgba(16, 12, 22, 0.55); border-right: 1px solid var(--line); }
+  .rail-nav a { border-radius: 8px; font-weight: 600; color: var(--accent); }
+  .rail-nav a:hover { background: var(--pink); color: #fff; }
+  .rail-switch { border-radius: 10px; background: var(--bg); }
+
+  /* separate rounded cards on the gradient instead of seamed tiles */
+  .stage { padding-bottom: 1.5rem; }
+  .dash { gap: 1rem; padding: 1rem var(--pad); background: none; border: 0; }
+  .pane {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 12px 30px -18px rgba(0, 0, 0, 0.7);
+  }
+  h2 { color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+  th { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.72rem; }
+  .card { background: var(--raise); border: 1px solid var(--line); border-radius: 10px; }
+  .card .label { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.7rem; font-weight: 600; }
+
+  .drop-zone {
+    border-radius: 14px; background-color: rgba(21, 17, 28, 0.6);
+    background-image:
+      linear-gradient(rgba(240, 225, 245, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(240, 225, 245, 0.05) 1px, transparent 1px);
+  }
+  .drop-zone.dragging {
+    background-color: #2a1d2c;
+    background-image:
+      linear-gradient(rgba(240, 144, 122, 0.3) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(240, 144, 122, 0.3) 1px, transparent 1px);
+  }
+  .app:has(#results:not([hidden])) .drop-zone { background-color: rgba(21, 17, 28, 0.6); }
+
+  .watch-replay { background: var(--pink); border-color: transparent; color: #fff; border-radius: 8px; }
+  .watch-replay:hover, .watch-replay:focus-visible { background: linear-gradient(135deg, #e47490, #f4a088); border-color: transparent; }
+  .watch-replay.secondary { background: transparent; border-color: var(--line); }
+  .tabs .tab, .heat-reset { border-radius: 8px; }
+  .tabs .tab[aria-selected="true"], .tabs .tab[aria-pressed="true"] { background: var(--pink); border-color: transparent; color: #fff; }
+  .theme-pick select, .controls input[type="number"] { border-radius: 8px; }
+}

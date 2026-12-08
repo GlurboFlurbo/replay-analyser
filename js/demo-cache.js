@@ -19,7 +19,7 @@
   const SESSION_KEY = 'dda:session';
   // Big demos stay out of the database; their stats are restored, but replaying
   // them asks for the file again instead of quietly eating a second copy on disk.
-  const MAX_FILE_BYTES = 100 * 1024 * 1024;
+  const MAX_FILE_BYTES = 500 * 1024 * 1024; // same as the upload limit (kyube, 2026-11-29)
   // Records of tabs that were closed long ago are pruned on the next save.
   const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -98,6 +98,31 @@
         };
         return null;
       })
+        .then(() => true)
+        .catch(() => false);
+    },
+
+    /**
+     * Records a demo that was dropped on the fun page, which only runs the quick
+     * fun analysis. The statistics page sees a record with a file but no result
+     * and analyses that file itself, so it always shows the demo dropped last.
+     * A file too big to keep just clears the record: the statistics page then
+     * asks for it, instead of showing an older demo as if it were the current one.
+     */
+    savePending(file) {
+      const session = sessionId();
+      if (!session) return Promise.resolve(false);
+      if (!file || file.size > MAX_FILE_BYTES) return this.clear().then(() => false);
+      const record = {
+        session,
+        savedAt: Date.now(),
+        result: null,
+        name: file.name,
+        size: file.size,
+        lastModified: file.lastModified,
+        file,
+      };
+      return run('readwrite', (store) => { store.put(record, session); return null; })
         .then(() => true)
         .catch(() => false);
     },

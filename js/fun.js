@@ -15,8 +15,11 @@
     result: null,
     emoteSortKey: 'total', // 'name', 'total' or an emote index
     emoteSortDesc: true,
+    chatOpen: null, // name of the player whose messages are shown
   };
   let worker = null;
+  let currentFile = null;   // the demo file, for the replay player (null when only carried data is shown)
+  let currentName = null;   // its file name
   let emoteColumns = []; // [{ key, th }] so the sort arrow can be updated without rebuilding icons
 
   /** Formats seconds as m:ss or h:mm:ss. */
@@ -128,6 +131,16 @@
     }
   }
 
+  /** Keeps this demo's fun data for the tab, so coming back to this page shows it again. */
+  const FUN_CACHE_KEY = 'dda:lastFun';
+  function rememberFun(result, name) {
+    try {
+      sessionStorage.setItem(FUN_CACHE_KEY, JSON.stringify({ name, header: result.header, fun: result.fun }));
+    } catch (e) {
+      // Private mode or a full quota: the page then simply asks for the file.
+    }
+  }
+
   function showCarriedNote(data) {
     const note = $('carry-note');
     note.textContent = `Showing ${data.name || data.header.mapName}, the demo you just analysed. ` +
@@ -144,6 +157,10 @@
     if (file.size > 500 * 1024 * 1024) return showError('That file is larger than 500 MB.');
 
     if (worker) worker.terminate();
+    // This is now the tab's current demo: drop the statistics page's older one
+    // and hand it this file, so going back there shows the same demo.
+    try { sessionStorage.removeItem(FUN_CACHE_KEY); } catch (e) { /* ignore */ }
+    if (globalThis.DDA && DDA.DemoCache) DDA.DemoCache.savePending(file);
     $('progress').hidden = false;
     $('progress-label').textContent = `Analysing ${file.name} …`;
     $('progress-bar').style.width = '0%';
@@ -151,7 +168,7 @@
     let buffer;
     try { buffer = await file.arrayBuffer(); } catch (e) { return showError('Could not read the file.'); }
 
-    worker = new Worker('js/worker.js?v=20261118a');
+    worker = new Worker('js/worker.js?v=20261204a');
     worker.onmessage = (event) => {
       const msg = event.data;
       if (msg.type === 'progress') {
@@ -162,6 +179,9 @@
         state.result = msg;
         $('progress').hidden = true;
         render();
+        rememberFun(msg, file.name);
+        currentFile = file;
+        currentName = file.name;
       } else if (msg.type === 'error') {
         worker.terminate();
         worker = null;
@@ -195,12 +215,321 @@
       ['Players', String(playerCount)],
       ['Double jumps', String(totalJumps)],
       ['Emotes', String(emotes.total)],
+      ['Chat messages', result.fun.chat ? String(result.fun.chat.total) : '–'],
+      ['A/D presses', result.fun.moves
+        ? String(result.fun.moves.players.reduce((n, p) => n + p.left + p.right, 0)) : '–'],
     ];
     $('summary').replaceChildren(...cards.map(([label, value]) =>
       el('div', { class: 'card' }, el('span', { class: 'label', text: label }), el('span', { class: 'value', text: value }))));
 
     renderJumps(jumps, totalJumps);
     renderEmotes(emotes);
+    state.chatOpen = null;
+    renderChat();
+    renderMoves(result.fun.moves);
+    renderAleds(result.fun.aleds);
+  }
+
+  // ---------- Aleds ------------------------------------------------------------------------
+
+  function renderAleds(data) {
+    const body = $('aleds-body');
+    const note = $('aleds-note');
+    $('aleds-replay-error').hidden = true;
+    if (!data) {
+      $('aleds-wrap').hidden = true;
+      note.hidden = false;
+      note.textContent = OLD_DATA_NOTE;
+      body.replaceChildren();
+      return;
+    }
+    if (!data.available) {
+      $('aleds-wrap').hidden = true;
+      note.hidden = false;
+      note.textContent = 'Aleds need the map that is stored inside the demo, and this demo has none ' +
+        'that could be read.';
+      body.replaceChildren();
+      return;
+    }
+    if (!data.aleds.length) {
+      $('aleds-wrap').hidden = true;
+      note.hidden = false;
+      note.textContent = 'No Aleds in this recording.';
+      body.replaceChildren();
+      return;
+    }
+    $('aleds-wrap').hidden = false;
+    note.hidden = true;
+
+    const first = state.result.fun.jumps.firstTick;
+    body.replaceChildren(...data.aleds.map((a, i) => {
+      const seek = Math.max(first, a.tick - 100); // two seconds of run-up, like the fail list
+      const watch = el('button', { class: 'replay-btn', type: 'button', text: '▶' });
+      watch.title = 'Watch this Aled in the full client';
+      watch.setAttribute('aria-label', `Watch the Aled by ${a.savior} on ${a.victim}`);
+      watch.addEventListener('click', () => openReplay(seek));
+      return el('tr', {},
+        el('td', { class: 'num rank', text: String(i + 1) }),
+        el('td', { text: clock(Math.max(0, a.tick - first) / TICKS_PER_SECOND) }),
+        el('td', { text: a.savior }),
+        el('td', { text: a.victim }),
+        el('td', { class: 'replay-cell' }, watch));
+    }));
+  }
+
+  // ---------- replay player ----------------------------------------------------------------
+  //
+  // A lighter copy of the statistics page's player: the real DDNet client in an
+  // iframe over this page, created on the first ▶ (the client is ~51 MB). It says
+  // "hello" when it is ready and we answer with the demo and the tick to jump to.
+
+  const REPLAY_URL = new URL('client/replay.html?v=20261029h', location.href).href;
+  const replay = { frame: null, ready: false, demo: null, pendingSeek: null, sending: false };
+
+  function replayError(message) {
+    const box = $('aleds-replay-error');
+    box.textContent = message;
+    box.hidden = false;
+  }
+
+  /** The demo file: the one dropped here, or the one the statistics page kept for this tab. */
+  async function demoFile() {
+    if (currentFile) return currentFile;
+    if (!(globalThis.DDA && DDA.DemoCache)) return null;
+    const record = await DDA.DemoCache.load();
+    if (!record || !record.file) return null;
+    const carriedName = state.result && state.result.carriedName;
+    if (carriedName && record.name !== carriedName) return null;
+    currentFile = record.file;
+    currentName = record.name;
+    return currentFile;
+  }
+
+  async function sendDemo(seekTick) {
+    if (!replay.frame || replay.sending) return;
+    const win = replay.frame.contentWindow;
+    replay.sending = true;
+    let buffer;
+    try {
+      const file = await demoFile();
+      if (!file) throw new Error('no file');
+      buffer = await file.arrayBuffer();
+    } catch (error) {
+      replay.sending = false;
+      closeReplay();
+      replayError('The demo file is no longer available. Drop it again to use the replay.');
+      return;
+    }
+    replay.sending = false;
+    if (!replay.frame || replay.frame.contentWindow !== win) return;
+    win.postMessage({ type: 'demo', name: currentName, buffer, seekTick: seekTick ?? null },
+      location.origin, [buffer]);
+    replay.demo = currentName;
+  }
+
+  async function openReplay(tick) {
+    $('aleds-replay-error').hidden = true;
+    const file = await demoFile();
+    if (!file) {
+      replayError('The demo file is no longer available. Drop it again to use the replay.');
+      return;
+    }
+    $('replay-overlay').hidden = false;
+    document.body.classList.add('replay-open');
+    replay.pendingSeek = tick;
+    if (!replay.frame) {
+      const frame = document.createElement('iframe');
+      frame.title = 'DDNet replay';
+      frame.allow = 'fullscreen';
+      frame.src = REPLAY_URL;
+      $('replay-stage').append(frame);
+      replay.frame = frame;
+      replay.ready = false;
+      replay.demo = null;
+      return; // its "hello" hands over the demo
+    }
+    if (!replay.ready) return;
+    const win = replay.frame.contentWindow;
+    if (replay.demo === currentName) {
+      win.postMessage({ type: 'seekTick', tick }, location.origin);
+      win.postMessage({ type: 'play' }, location.origin);
+    } else {
+      sendDemo(tick);
+    }
+    win.focus();
+  }
+
+  function closeReplay() {
+    $('replay-overlay').hidden = true;
+    document.body.classList.remove('replay-open');
+    if (replay.frame && replay.ready) {
+      replay.frame.contentWindow.postMessage({ type: 'pause' }, location.origin);
+    }
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== location.origin) return;
+    if (!replay.frame || event.source !== replay.frame.contentWindow) return;
+    const message = event.data;
+    if (!message || typeof message !== 'object') return;
+    if (message.type === 'hello') {
+      replay.ready = true;
+      sendDemo(replay.pendingSeek);
+    } else if (message.type === 'playing') {
+      replay.pendingSeek = null;
+    } else if (message.type === 'close') {
+      closeReplay();
+    } else if (message.type === 'error') {
+      const box = $('replay-error');
+      box.textContent = String(message.message || 'The replay player failed.');
+      box.hidden = false;
+    }
+  });
+
+  /** Shown when the data came from an analysis made before a stat existed. */
+  const OLD_DATA_NOTE = 'This demo was analysed before this stat existed. Drop the .demo file ' +
+    'again to see it.';
+
+  // ---------- A/D presses ------------------------------------------------------------------
+
+  function renderMoves(moves) {
+    const body = $('moves-body');
+    const note = $('moves-note');
+    if (!moves) {
+      $('moves-wrap').hidden = true;
+      note.hidden = false;
+      note.textContent = OLD_DATA_NOTE;
+      body.replaceChildren();
+      return;
+    }
+    $('moves-wrap').hidden = false;
+    note.hidden = true;
+
+    const players = moves.players;
+    if (!players.length) {
+      const td = el('td', { text: 'No players with a character were found.' });
+      td.colSpan = 6;
+      body.replaceChildren(el('tr', {}, td));
+      return;
+    }
+
+    const best = players[0].left + players[0].right || 1;
+    body.replaceChildren(...players.map((p, i) => {
+      const total = p.left + p.right;
+      const fill = el('div', { class: 'fill' });
+      fill.style.width = (100 * total) / best + '%';
+      const cell = el('td', { class: 'num bar-cell moves-cell' }, fill, el('span', { text: String(total) }));
+      const alive = p.aliveTicks / TICKS_PER_SECOND;
+      cell.title = `${p.left} × A and ${p.right} × D in ${clock(alive)} alive`;
+      const perMin = alive >= 1 ? ((total * 60) / alive).toFixed(1) : '–';
+      const rateCell = el('td', { class: 'num', text: perMin });
+      rateCell.title = 'Presses per minute of being alive (not frozen) and in view';
+      return el('tr', {},
+        el('td', { class: 'num rank', text: String(i + 1) }),
+        el('td', { text: p.name }),
+        cell,
+        el('td', { class: 'num', text: String(p.left) }),
+        el('td', { class: 'num', text: String(p.right) }),
+        rateCell);
+    }));
+  }
+
+  // ---------- chatter ----------------------------------------------------------------------
+
+  /** Chatting players first, then everyone else seen in the demo with 0 messages. */
+  function chatRows(chat, jumps) {
+    const rows = chat.players.map((p) => ({ name: p.name, messages: p.messages }));
+    const seen = new Set(rows.map((r) => r.name));
+    for (const p of jumps.players) {
+      if (!seen.has(p.name)) rows.push({ name: p.name, messages: [] });
+    }
+    return rows;
+  }
+
+  function renderChat() {
+    const result = state.result;
+    const chat = result.fun.chat;
+    const body = $('chat-body');
+    const note = $('chat-note');
+    if (!chat) {
+      $('chat-wrap').hidden = true;
+      note.hidden = false;
+      note.textContent = OLD_DATA_NOTE;
+      body.replaceChildren();
+      return;
+    }
+    $('chat-wrap').hidden = false;
+    if (!chat.total) {
+      note.hidden = false;
+      note.textContent = chat.unresolved
+        ? `No chat message could be matched to a player (${chat.unresolved} came from an unknown client id).`
+        : 'Nobody wrote in the chat in this recording.';
+    } else if (chat.unresolved) {
+      note.hidden = false;
+      note.textContent = `${chat.unresolved} message${chat.unresolved === 1 ? '' : 's'} could not be ` +
+        'matched to a player name and are not shown.';
+    } else {
+      note.hidden = true;
+    }
+
+    const rows = chatRows(chat, result.fun.jumps);
+    if (!rows.length) {
+      body.replaceChildren();
+      return;
+    }
+    const best = rows[0].messages.length || 1;
+    const out = [];
+    rows.forEach((r, i) => {
+      const count = r.messages.length;
+      const fill = el('div', { class: 'fill' });
+      fill.style.width = (100 * count) / best + '%';
+      const tr = el('tr', {},
+        el('td', { class: 'num rank', text: String(i + 1) }),
+        el('td', { class: 'player', text: r.name }),
+        el('td', { class: 'num bar-cell chat-cell' }, fill, el('span', { text: String(count) })),
+        el('td', { class: 'num', text: chat.total ? Math.round((100 * count) / chat.total) + '%' : '0%' }));
+      if (!count) {
+        tr.className = 'quiet';
+        out.push(tr);
+        return;
+      }
+      const open = state.chatOpen === r.name;
+      tr.className = 'chat-row' + (open ? ' open' : '');
+      tr.dataset.name = r.name;
+      tr.tabIndex = 0;
+      tr.setAttribute('aria-expanded', String(open));
+      tr.title = open ? 'Hide the messages' : 'Show the messages';
+      out.push(tr);
+      if (open) out.push(chatDetail(r, chat.firstTick));
+    });
+    body.replaceChildren(...out);
+  }
+
+  const CHAT_KIND_LABEL = { team: 'team', whisper: 'whisper' };
+
+  /** The row under a player that lists their messages with the demo time they were sent. */
+  function chatDetail(row, firstTick) {
+    const items = row.messages.map(([tick, kind, text, to]) => {
+      let label = CHAT_KIND_LABEL[kind] || '';
+      if (kind === 'whisper' && to) label = '→ ' + to;
+      const kindSpan = el('span', { class: 'chat-kind', text: label });
+      if (kind === 'whisper') kindSpan.title = to ? `Whisper to ${to}` : 'Whisper';
+      else if (kind === 'team') kindSpan.title = 'Team chat';
+      return el('li', {},
+        el('span', { class: 'chat-time', text: clock(Math.max(0, tick - firstTick) / TICKS_PER_SECOND) }),
+        kindSpan,
+        el('span', { class: 'chat-text', text: text }));
+    });
+    const td = el('td', {}, el('ol', { class: 'chat-log' }, ...items));
+    td.colSpan = 4;
+    return el('tr', { class: 'chat-detail' }, td);
+  }
+
+  function toggleChat(name) {
+    state.chatOpen = state.chatOpen === name ? null : name;
+    renderChat();
+    const row = [...$('chat-body').querySelectorAll('tr.chat-row')].find((tr) => tr.dataset.name === name);
+    if (row) row.focus({ preventScroll: true });
   }
 
   function renderJumps(jumps, total) {
@@ -228,7 +557,7 @@
     body.replaceChildren(...jumps.players.map((p, i) => {
       const fill = el('div', { class: 'fill' });
       fill.style.width = (100 * p.double) / best + '%';
-      const cell = el('td', { class: 'num fails-cell jumps-cell' }, fill, el('span', { text: String(p.double) }));
+      const cell = el('td', { class: 'num bar-cell jumps-cell' }, fill, el('span', { text: String(p.double) }));
       cell.title = `${p.double} air ${p.double === 1 ? 'jump' : 'jumps'} in ` +
         `${clock((p.last - p.first) / TICKS_PER_SECOND)} visible`;
       const rateCell = el('td', { class: 'num', text: rate(p).toFixed(1) });
@@ -286,6 +615,11 @@
     const row = $('emotes-head');
     const cells = [];
     emoteColumns = [];
+
+    const rank = el('th', { class: 'num rank', text: '#' });
+    rank.scope = 'col';
+    rank.title = 'Place in the current sort';
+    cells.push(rank);
 
     const player = el('th', { class: 'sortable', text: 'Player' });
     player.dataset.sort = 'name';
@@ -369,8 +703,8 @@
     }
 
     const body = $('emotes-body');
-    body.replaceChildren(...rows.map((r) => {
-      const cells = [el('td', { text: r.name })];
+    body.replaceChildren(...rows.map((r, place) => {
+      const cells = [el('td', { class: 'num rank', text: String(place + 1) }), el('td', { class: 'player', text: r.name })];
       types.forEach((name, i) => {
         const count = r.counts ? r.counts[i] : 0;
         const td = el('td', {
@@ -385,7 +719,7 @@
       return el('tr', {}, ...cells);
     }));
 
-    const footCells = [el('td', { text: 'All players' })];
+    const footCells = [el('td', { class: 'rank' }), el('td', { class: 'player', text: 'All players' })];
     types.forEach((name, i) => {
       const td = el('td', { class: 'emote-col emote-' + name.toLowerCase(), text: String(totals[i]) });
       td.dataset.emote = name;
@@ -421,9 +755,22 @@
     renderEmoteRows();
   });
 
+  $('chat-body').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr.chat-row');
+    if (tr && state.result) toggleChat(tr.dataset.name);
+  });
+  $('chat-body').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const tr = e.target.closest('tr.chat-row');
+    if (!tr || !state.result) return;
+    e.preventDefault();
+    toggleChat(tr.dataset.name);
+  });
+
   // Coming from the analyzer? Its last demo is already analysed and stored.
   const carried = readCarriedFun();
   if (carried) {
+    carried.carriedName = carried.name;
     state.result = carried;
     render();
     showCarriedNote(carried);

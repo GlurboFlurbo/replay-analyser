@@ -4,27 +4,68 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
   <title>DDNet Demo Fun Stats</title>
-  <link rel="stylesheet" href="css/style.css?v=20261118a">
+  <link rel="stylesheet" href="css/style.css?v=20261129f">
+  <link rel="stylesheet" href="css/theme-paper.css?v=20261128b">
+  <link rel="stylesheet" href="css/theme-terminal.css?v=20261128b">
+  <link rel="stylesheet" href="css/theme-raven.css?v=20261128b">
+  <script src="js/theme.js?v=20261128b"></script>
+  <script src="coi-serviceworker.js"></script>
 </head>
-<body>
-  <header class="site-header">
-    <h1>DDNet Demo Fun Stats</h1>
-    <p>Experimental extras that do not belong in serious analysis.
-       <a href="./">← Back to the analyzer</a></p>
-    <p class="site-note">Your file is analysed in your browser and never uploaded anywhere.</p>
-  </header>
+<body class="app">
+  <aside class="rail">
+    <div class="brand">
+      <h1>DDNet Demo Fun Stats</h1>
+      <p>Extras that don't belong in the serious analysis.</p>
+    </div>
 
-  <main>
+    <p class="rail-note">Your file is analysed in your browser and never uploaded.</p>
+
+    <nav class="rail-nav needs-results" aria-label="Sections">
+      <a href="#jumps">Double jumps</a>
+      <a href="#emotes">Emotes</a>
+      <a href="#chat">Chatter</a>
+      <a href="#moves">A/D presses</a>
+      <a href="#aleds">Aleds</a>
+    </nav>
+
+    <a class="rail-switch" href="./">Back to the analyzer</a>
+    <a class="rail-switch" href="ranking.html">Player ranking</a>
+
+    <label class="theme-pick">
+      <span>Design</span>
+      <select id="theme-picker">
+        <option value="frost">Frost (dark)</option>
+        <option value="paper">Paper (light)</option>
+        <option value="terminal">Terminal</option>
+        <option value="raven">Raven (purple)</option>
+      </select>
+    </label>
+
+    <footer>
+      Not affiliated with DDNet. Fun stats are computed from what the recording client received.
+    </footer>
+  </aside>
+
+  <main class="stage">
     <section id="drop-zone" class="drop-zone" tabindex="0" role="button"
              aria-label="Choose a demo file">
-      <p class="drop-title">Drop a .demo file here</p>
-      <p class="drop-sub">or click to choose one</p>
+      <div class="drop-copy">
+        <p class="drop-title">Drop a .demo file</p>
+        <p class="drop-sub">or click to choose one</p>
+      </div>
+      <ul class="drop-list">
+        <li>Double jumps per player</li>
+        <li>Every emote, by type</li>
+        <li>Chat messages per player</li>
+        <li>A/D presses while alive</li>
+        <li>Aleds, with a replay button</li>
+      </ul>
       <input id="file-input" type="file" accept=".demo" hidden>
     </section>
 
-    <p id="carry-note" class="hint" hidden></p>
+    <p id="carry-note" class="hint stage-note" hidden></p>
 
     <section id="progress" class="progress" hidden>
       <p id="progress-label">Analysing …</p>
@@ -33,10 +74,10 @@
 
     <p id="error" class="error" role="alert" hidden></p>
 
-    <div id="results" hidden>
-      <section class="summary" id="summary"></section>
+    <div id="results" class="dash" hidden>
+      <section class="pane summary" id="summary"></section>
 
-      <section>
+      <section class="pane" id="jumps">
         <h2>Double jumps</h2>
         <p class="hint">An air jump (the second jump); the first jump from the ground is not
            counted. Jumps after simply walking off a ledge are. On maps that allow extra jumps,
@@ -59,7 +100,7 @@
         </div>
       </section>
 
-      <section>
+      <section class="pane" id="emotes">
         <h2>Emotes</h2>
         <p class="hint">Every emote bubble the recording client received, by type. Players whose
            character was never in view can still appear here, because emotes are broadcast to the
@@ -77,14 +118,87 @@
           </table>
         </div>
       </section>
+
+      <section class="pane" id="chat">
+        <h2>Chatter</h2>
+        <p class="hint">Chat messages per player. Click a name to read their messages. Only what
+           the recording client received is in the demo: team chat of other teams and other
+           people's whispers are missing. Server lines (joins, finishes) are not counted.</p>
+        <p id="chat-note" class="hint" hidden></p>
+        <div class="table-wrap" id="chat-wrap">
+          <table id="chat-table">
+            <thead>
+              <tr>
+                <th class="num rank">#</th>
+                <th>Player</th>
+                <th class="num">Messages</th>
+                <th class="num">Share</th>
+              </tr>
+            </thead>
+            <tbody id="chat-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="pane" id="moves">
+        <h2>A/D presses</h2>
+        <p class="hint">How often each player started walking left (A) or right (D) while alive.
+           Ticks spent frozen do not count, and a key still held when a freeze ends is not a new
+           press. Demos store the walking direction of every visible tee, not the keys, and
+           usually only every second tick, so very short taps can be missed: read these as a
+           minimum. Per minute uses the time each player was alive and in view.</p>
+        <p id="moves-note" class="hint" hidden></p>
+        <div class="table-wrap" id="moves-wrap">
+          <table id="moves-table">
+            <thead>
+              <tr>
+                <th class="num rank">#</th>
+                <th>Player</th>
+                <th class="num">Total</th>
+                <th class="num">A</th>
+                <th class="num">D</th>
+                <th class="num">Per min alive</th>
+              </tr>
+            </thead>
+            <tbody id="moves-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="pane" id="aleds">
+        <h2>Aleds</h2>
+        <p class="hint">An Aled is a hammer save through a freeze that is one tile thick: at the
+           moment of the hit, the saver and the frozen player are each at most about one tile
+           from the freeze, on opposite sides of it, and the saved player ends up alive on the
+           far side. Walls (left/right) and floors or ceilings (up/down) both count. Like every
+           save, the freeze has to last over 1 s and the saved player has to stay out of freeze
+           for 2 s after it. ▶ opens the replay two seconds before the hit.</p>
+        <p id="aleds-note" class="hint" hidden></p>
+        <p id="aleds-replay-error" class="error" role="alert" hidden></p>
+        <div class="table-wrap" id="aleds-wrap">
+          <table id="aleds-table">
+            <thead>
+              <tr>
+                <th class="num rank">#</th>
+                <th>Time</th>
+                <th>Saver</th>
+                <th>Saved</th>
+                <th><span class="sr-only">Replay</span></th>
+              </tr>
+            </thead>
+            <tbody id="aleds-body"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
   </main>
 
-  <footer>
-    Not affiliated with DDNet. Fun stats are computed from what the recording client received.
-    <a href="./">Back to the analyzer</a>
-  </footer>
+  <div id="replay-overlay" class="replay-overlay" hidden>
+    <div id="replay-stage" class="replay-stage"></div>
+    <p id="replay-error" class="replay-error" role="alert" hidden></p>
+  </div>
 
-  <script src="js/fun.js?v=20261118a"></script>
+  <script src="js/demo-cache.js?v=20261129a"></script>
+  <script src="js/fun.js?v=20261204a"></script>
 </body>
 </html>

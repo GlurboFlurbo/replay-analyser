@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; worker-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>DDNet Demo Player Ranking</title>
+  <link rel="stylesheet" href="css/style.css?v=20261129f">
+  <link rel="stylesheet" href="css/ranking.css?v=20261204c">
+  <link rel="stylesheet" href="css/theme-paper.css?v=20261128b">
+  <link rel="stylesheet" href="css/theme-terminal.css?v=20261128b">
+  <link rel="stylesheet" href="css/theme-raven.css?v=20261128b">
+  <script src="js/theme.js?v=20261128b"></script>
+  <script src="coi-serviceworker.js"></script>
+</head>
+<body class="app">
+  <aside class="rail">
+    <div class="brand">
+      <h1>Player Ranking</h1>
+      <p>Who carried, who held the team back. First version: compare it with your own verdict.</p>
+    </div>
+
+    <p class="rail-note">Your file is analysed in your browser and never uploaded.</p>
+
+    <nav class="rail-nav needs-results" aria-label="Sections">
+      <a href="#parts">1. Mark the parts</a>
+      <a href="#ranking">2. Ranking</a>
+      <a href="#how">How it works</a>
+    </nav>
+
+    <a class="rail-switch" href="./">Back to the analyzer</a>
+    <a class="rail-switch" href="fun.html">Fun stats</a>
+
+    <label class="theme-pick">
+      <span>Design</span>
+      <select id="theme-picker">
+        <option value="frost">Frost (dark)</option>
+        <option value="paper">Paper (light)</option>
+        <option value="terminal">Terminal</option>
+        <option value="raven">Raven (purple)</option>
+      </select>
+    </label>
+
+    <footer>
+      Not affiliated with DDNet. A ranking is an estimate from what the recording client saw.
+    </footer>
+  </aside>
+
+  <main class="stage">
+    <section id="drop-zone" class="drop-zone" tabindex="0" role="button"
+             aria-label="Choose a demo file">
+      <div class="drop-copy">
+        <p class="drop-title">Drop a .demo file</p>
+        <p class="drop-sub">or click to choose one</p>
+      </div>
+      <ul class="drop-list">
+        <li>Mark the hard and do-or-die parts</li>
+        <li>Carry, Impact, Solid, Underperforming or Deadweight per player</li>
+        <li>The moments behind each verdict, with a replay button</li>
+      </ul>
+      <input id="file-input" type="file" accept=".demo" hidden>
+    </section>
+
+    <p id="carry-note" class="hint stage-note" hidden></p>
+
+    <section id="progress" class="progress" hidden>
+      <p id="progress-label">Analysing …</p>
+      <div class="bar"><div id="progress-bar" class="bar-fill"></div></div>
+    </section>
+
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <div id="results" class="dash" hidden>
+      <section class="pane summary" id="summary"></section>
+
+      <section class="pane" id="parts">
+        <h2>1. Mark the hard and do-or-die parts</h2>
+        <p class="hint">The demo can't tell a harmless fail from one that nearly ended the run. You
+           can: click or drag over the map's 6 x 6 areas to mark the parts that are
+           <strong>Hard part</strong> (a fail there is costly) or <strong>Do-or-die</strong> (a fail
+           there can end the run, and nobody gets a second try). Mark as many parts as the map has.
+           Dashed outlines are suggestions: areas where a fail was never saved or someone dropped
+           far. Dots are fails, coloured per player. Your marks are saved for this map and used
+           again for every demo of it.</p>
+        <div class="mark-controls">
+          <div class="tabs" role="group" aria-label="Brush">
+            <button class="tab" type="button" data-brush="1" aria-pressed="true">Hard part</button>
+            <button class="tab" type="button" data-brush="2" aria-pressed="false">Do-or-die</button>
+            <button class="tab" type="button" data-brush="0" aria-pressed="false">Erase</button>
+          </div>
+          <span id="mark-count" class="hint"></span>
+          <button id="marks-clear" class="heat-reset" type="button">Clear all marks</button>
+          <button id="map-reset" class="heat-reset" type="button">Reset view</button>
+        </div>
+        <div class="mark-wrap">
+          <canvas id="mark-canvas" class="mark-canvas"></canvas>
+          <div id="mark-tip" class="mark-tip" hidden></div>
+        </div>
+        <p class="hint">Left click or drag: place marks with the chosen brush. Right click and drag:
+           move the map. Scroll: zoom. The ranking updates as you mark.</p>
+        <div id="legend" class="mark-legend"></div>
+      </section>
+
+      <section class="pane" id="ranking">
+        <h2>2. Ranking</h2>
+        <div id="team-tabs" class="tabs" role="tablist" aria-label="Team" hidden></div>
+        <p id="rank-note" class="hint"></p>
+        <p id="rank-replay-error" class="error" role="alert" hidden></p>
+        <div id="rank-list" class="rank-list"></div>
+      </section>
+
+      <section class="pane" id="how">
+        <h2>How it works</h2>
+        <p class="hint">Every fail costs the team time and every save gives it back, measured in
+           seconds. A fail costs more the longer the player was frozen, the further they dropped and
+           the further away the saver was, and every fail costs something, however small. A freeze much longer than usual costs extra: past twice
+           the team's median freeze, every full 5 s frozen costs more. Outside marked parts that
+           only counts while no living teammate is within 10 tiles with no wall in between, so waiting in a skip is free. A fail
+           that looks like a skip only costs the small base cost: jumping in towards a teammate who
+           is close, or waiting at a ledge and then letting yourself drop to a living teammate below
+           without jumping or aiming a hook. In teams of two or three, jumping or running straight down onto a teammate counts too. In teams of three or more, skips come in chains (everyone skipping to the same player, or the one just pulled out being skipped to next): when your saver is part of such a chain, the skip checks are a little looser. A teammate behind a wall never counts as close. Freezing again right after being saved, towards the teammate who saved you, is never a skip. Only the player's own fall after freezing counts as a
+           drop: being dragged or dropped down while frozen is not their doing. A drop of less than
+           10 tiles doesn't count, and a longer one counts half when a teammate was close, at about
+           the same height, where the player landed. A fail
+           weighs 1.5 times a save of the same size. A save only counts under the analyzer's rule: the freeze
+           lasted over 1 s and the saved player stays alive 2 s without failing again. Inside a marked part a fail costs 2.5x
+           (Hard part) or 5x (Do-or-die) as much, and a save there is worth 3x or 12x. The first
+           player through a marked part without failing in it gets a bonus. Saves made as the last
+           one alive count double (teams of three or more).</p>
+        <p class="hint">Ordinary fails and saves, outside marked parts, are compared with the team's
+           average, because on a hard map everyone fails a lot. Everything in marked parts counts as
+           it is, so a whole team can rank high. The score is per minute.</p>
+        <p class="hint">Everyone starts at Solid. Carry and Deadweight need a run of 10 minutes or
+           more and stay the same in both halves of the run. Underperforming needs at least two
+           costly fails in marked parts: many cheap fails alone never are. Every label must also hold
+           when the fail weight moves 20% up or down. When a rule fails, the player moves one tier
+           toward Solid, and the card says why. The scale on each card runs from Deadweight to Carry, Underperforming, Solid and Impact
+           split in low, mid and high, and marks where the player is. The rating puts that in one
+           number to compare players: Deadweight 0-99, Underperforming 100-399, Solid 400-699,
+           Impact 700-999, Carry 1000 and up, 100 per step. Below it: how many more saves (or fails) like a typical one in this run would move them a tier up (or
+           down). A save in a Hard part counts 3x and in a Do-or-die part 12x, so far fewer of those
+           are needed. Waiting at a spot and good calls leave no trace in a
+           demo, so the ranking can underrate them, but missing stats never push anyone down.</p>
+      </section>
+    </div>
+  </main>
+
+  <div id="replay-overlay" class="replay-overlay" hidden>
+    <div id="replay-stage" class="replay-stage"></div>
+    <p id="replay-error" class="replay-error" role="alert" hidden></p>
+  </div>
+
+  <script src="js/demo-cache.js?v=20261129a"></script>
+  <script src="js/map-design.js?v=20261129b"></script>
+  <script src="js/rank-engine.js?v=20261207f"></script>
+  <script src="js/ranking.js?v=20261204d"></script>
+</body>
+</html>
